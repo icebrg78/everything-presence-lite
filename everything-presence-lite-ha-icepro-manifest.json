@@ -1,6 +1,6 @@
 {
   "name": "Everything Presence Lite HA (icepro)",
-  "version": "1.5.0+icepro.1",
+  "version": "1.5.0+icepro.2",
   "home_assistant_domain": "esphome",
   "new_install_skip_erase": false,
   "builds": [
@@ -8,7 +8,7 @@
       "chipFamily": "ESP32",
       "ota": {
         "path": "everything-presence-lite-ha-icepro/everything-presence-lite-esp32.ota.bin",
-        "md5": "97eb74131fe6fbf3fb4acf76bbaa2680"
+        "md5": "5f0fdbfd4de1e65cbad60f554567e5ca"
       },
       "parts": [
         {
