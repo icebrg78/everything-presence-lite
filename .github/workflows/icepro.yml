@@ -1,0 +1,75 @@
+name: ICEPRO firmware build
+
+# Builds the icepro variants with a pinned ESPHome version and publishes them
+# to this fork's GitHub Pages (gh-pages). Upstream workflows are untouched.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - icepro
+    paths:
+      - '**.yaml'
+      - '.github/workflows/icepro.yml'
+
+permissions:
+  contents: write
+  pages: write
+
+jobs:
+  build-ha:
+    name: Build Lite HA (icepro)
+    uses: ./.github/workflows/esphome-build.yml
+    with:
+      files: everything-presence-lite-ha-icepro.yaml
+      name: Everything Presence Lite HA (icepro)
+      manifest_filename: everything-presence-lite-ha-icepro-manifest.json
+      clean: false
+      esphome_version: 2026.11.1
+      publish: false
+      directory_name: everything-presence-lite-ha-icepro
+
+  build-ha-no-ble:
+    name: Build Lite HA No BLE (icepro)
+    uses: ./.github/workflows/esphome-build.yml
+    with:
+      files: everything-presence-lite-ha-no-ble-icepro.yaml
+      name: Everything Presence Lite HA No BLE (icepro)
+      manifest_filename: everything-presence-lite-ha-no-ble-icepro-manifest.json
+      clean: false
+      esphome_version: 2026.11.1
+      publish: false
+      directory_name: everything-presence-lite-ha-no-ble-icepro
+
+  publish:
+    name: Publish to GitHub Pages
+    runs-on: ubuntu-latest
+    needs:
+      - build-ha
+      - build-ha-no-ble
+    if: github.ref == 'refs/heads/icepro'
+    concurrency:
+      group: gh-pages-publish
+      cancel-in-progress: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download packaged firmware
+        uses: actions/download-artifact@v4
+        with:
+          pattern: firmware-*
+          merge-multiple: true
+          path: output
+
+      - name: List output
+        run: find output -maxdepth 2 -type f | sort
+
+      - name: Deploy
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          branch: gh-pages
+          folder: output
+          clean: false
+          force: false
+          attempt-limit: 10

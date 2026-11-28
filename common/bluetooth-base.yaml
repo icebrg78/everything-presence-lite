@@ -61,7 +61,7 @@ interval:
           if (id(update_http_request).status_has_error()) {
             id(update_http_request).status_clear_error();
           }
-  - interval: 6h
+  - interval: 24h  # icepro: was 6h (each check pauses BLE ~30 s)
     then:
       - if:
           condition:
