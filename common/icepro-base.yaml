@@ -9,12 +9,14 @@ sensor:
   - platform: debug
     free:
       name: "Heap Free"
+      id: icepro_heap_free
       entity_category: diagnostic
     min_free:
       name: "Heap Min Free"
       entity_category: diagnostic
     block:
       name: "Heap Largest Block"
+      id: icepro_heap_block
       entity_category: diagnostic
     loop_time:
       name: "Loop Time"
@@ -27,9 +29,37 @@ sensor:
     name: "WiFi Signal"
     update_interval: 60s
     entity_category: diagnostic
+  - platform: template
+    name: "WiFi Reconnects"
+    icon: "mdi:wifi-refresh"
+    accuracy_decimals: 0
+    update_interval: 60s
+    entity_category: diagnostic
+    lambda: |-
+      return id(icepro_wifi_connects) > 0 ? id(icepro_wifi_connects) - 1 : 0;
 
 text_sensor:
   - platform: debug
     reset_reason:
       name: "Reset Reason"
       entity_category: diagnostic
+  - platform: wifi_info
+    bssid:
+      name: "WiFi BSSID"
+      entity_category: diagnostic
+
+# Wi-Fi (re)connections since boot; the sensor shows connects minus the first.
+globals:
+  - id: icepro_wifi_connects
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+interval:
+  - interval: 5s
+    then:
+      - lambda: |-
+          static bool icepro_wifi_was_connected = false;
+          const bool connected = wifi::global_wifi_component->is_connected();
+          if (connected && !icepro_wifi_was_connected) id(icepro_wifi_connects) += 1;
+          icepro_wifi_was_connected = connected;

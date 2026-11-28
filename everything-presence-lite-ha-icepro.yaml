@@ -8,11 +8,12 @@ substitutions:
 packages:
   upstream: !include everything-presence-lite-ha.yaml
   icepro_base: !include common/icepro-base.yaml
+  icepro_ble: !include common/icepro-ble.yaml
 
 esphome:
   project:
     name: EverythingSmartTechnology.Everything Presence Lite
-    version: "1.5.0+icepro.1"
+    version: "1.5.0+icepro.2"
 
 dashboard_import:
   package_import_url: github://icebrg78/everything-presence-lite/everything-presence-lite-ha-icepro.yaml@icepro

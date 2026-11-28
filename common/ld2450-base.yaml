@@ -114,7 +114,7 @@ interval:
             if ((now - id(target1_last_update)) > timeout_ms) {
               if (id(target1_reset) == 0) {
                 if (id(target1_active).state == true) {
-                  ESP_LOGD("custom", "No update in 3s, clearing");
+                  ESP_LOGW("custom", "Target 1 frozen for %lus, resetting the radar", timeout_ms / 1000);
                   id(reboot_mmwave_sensor).press();
                   id(target1_reset) = 1;
                 }
@@ -441,7 +441,8 @@ number:
     entity_category: config
 
   # icepro: minimum movement (mm) before a target's values are re-sent to
-  # Home Assistant. 0 = upstream behaviour (send every change). On-device
+  # Home Assistant. 0 = upstream behaviour (send every change). Default 100.
+  # Adjustable from Home Assistant at any time, no reflash needed. On-device
   # zone, entry/exit and occupancy logic always use every frame.
   - platform: template
     name: "Target Publish Threshold"
@@ -454,7 +455,7 @@ number:
     mode: box
     optimistic: true
     restore_value: true
-    initial_value: 0
+    initial_value: 100
     entity_category: config
 
 sensor:
@@ -1101,6 +1102,23 @@ uart:
           bool p2_detected = *((uint16_t *)(&bytes[18])) != 0;
           bool p3_detected = *((uint16_t *)(&bytes[26])) != 0;
           bool target_masked = false;
+
+          // icepro: upstream never wrote target1_last_update / target1_reset, so
+          // "Stale Target Reset" could not fire. Track the raw target 1 position:
+          // any change (or no target at all) refreshes the timestamp and re-arms
+          // the reset; a target the radar keeps reporting at exactly the same raw
+          // position for longer than the timeout is stale.
+          {
+            static uint16_t icepro_t1_raw_x = 0, icepro_t1_raw_y = 0;
+            const uint16_t raw_x = *((uint16_t *)(&bytes[4]));
+            const uint16_t raw_y = *((uint16_t *)(&bytes[6]));
+            if (!p1_detected || raw_x != icepro_t1_raw_x || raw_y != icepro_t1_raw_y) {
+              id(target1_last_update) = millis();
+              id(target1_reset) = 0;
+            }
+            icepro_t1_raw_x = raw_x;
+            icepro_t1_raw_y = raw_y;
+          }
 
           if (p1_detected) {
             int16_t p1_x = *((int16_t *)(&bytes[4]));
