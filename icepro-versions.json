@@ -1,0 +1,31 @@
+{
+ "kind": "lite",
+ "variants": [
+  "ha",
+  "ha-no-ble"
+ ],
+ "releases": [
+  {
+   "version": "1.5.0+icepro.2",
+   "path": "releases/1.5.0-icepro.2/",
+   "date": "2026-11-28",
+   "commit": "5f0a74e",
+   "notes": "Stale Target Reset fixed, publish threshold 100 mm, BLE low-memory guard, Wi-Fi diagnostics"
+  },
+  {
+   "version": "1.5.0+icepro.1",
+   "path": "releases/1.5.0-icepro.1/",
+   "date": "2026-11-28",
+   "commit": "4c6fa50",
+   "notes": "Health sensors, daily update check"
+  }
+ ],
+ "stock": {
+  "version": "1.5.0",
+  "base": "https://everythingsmarthome.github.io/everything-presence-lite/",
+  "pattern": "everything-presence-lite-{variant}-manifest.json",
+  "notes": "Original upstream firmware: no icepro fixes or health sensors; its own updater points back to upstream"
+ },
+ "base": "https://icebrg78.github.io/everything-presence-lite/",
+ "pattern": "everything-presence-lite-{variant}-icepro-manifest.json"
+}
