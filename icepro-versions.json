@@ -6,6 +6,13 @@
  ],
  "releases": [
   {
+   "version": "1.5.0.4",
+   "path": "releases/1.5.0.4/",
+   "date": "2026-11-30",
+   "commit": "57bd79b",
+   "notes": "icepro.4 (1.5.0.4): entry/exit from frame coordinates without the 21.6 KB history buffer, countdown in whole seconds, no self update check, Apply Update from HA hub"
+  },
+  {
    "version": "1.5.0.3",
    "path": "releases/1.5.0.3/",
    "date": "2026-11-29",
