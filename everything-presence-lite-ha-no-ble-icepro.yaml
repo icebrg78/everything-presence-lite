@@ -4,6 +4,9 @@
 
 substitutions:
   log_level: INFO
+  # icepro.4: no self update check (it paused Bluetooth ~30 s every day);
+  # Home Assistant decides and pushes updates.
+  update_checks: "false"
 
 packages:
   upstream: !include everything-presence-lite-ha-no-ble.yaml
@@ -12,7 +15,7 @@ packages:
 esphome:
   project:
     name: EverythingSmartTechnology.Everything Presence Lite
-    version: "1.5.0.3"
+    version: "1.5.0.4"
 
 dashboard_import:
   package_import_url: github://icebrg78/everything-presence-lite/everything-presence-lite-ha-no-ble-icepro.yaml@icepro
@@ -20,4 +23,5 @@ dashboard_import:
 
 update:
   - id: !extend update_http_request
-    source: https://icebrg78.github.io/everything-presence-lite/everything-presence-lite-ha-no-ble-icepro-manifest.json
+    source: https://home.icepro.co.il/local/epfw/icebrg78/everything-presence-lite/everything-presence-lite-ha-no-ble-icepro-manifest.json
+    update_interval: never

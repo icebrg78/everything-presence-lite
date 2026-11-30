@@ -1073,6 +1073,17 @@ uart:
 
           static unsigned long assumed_present_until = 0;
           static bool prev_detected[3] = {false,false,false};
+
+          // icepro.4: entry/exit state per target, ported from the Pro firmware. Uses the
+          // radar frame coordinates (upstream used the *published* entity values, which lag
+          // with "Extra entities update" > 1 or a publish threshold) and needs no history
+          // buffer (upstream kept 3 x 600 samples = ~21.6 KB of RAM permanently).
+          const unsigned long ENTRY_WINDOW_MS = 30000;
+          static unsigned long last_seen_ms[3] = {0, 0, 0};
+          static bool in_entry[3][2] = {{false, false}, {false, false}, {false, false}};
+          static unsigned long outside_entry_ms[3][2] = {{0, 0}, {0, 0}, {0, 0}};
+          static bool appeared_in_entry[3][2] = {{false, false}, {false, false}, {false, false}};
+          const unsigned long now_e = millis();
           auto point_in_poly = [](float px, float py, const std::vector<float>& points) -> bool {
             const size_t point_count = points.size() / 2;
             if (point_count < 3) return false;
@@ -1088,6 +1099,27 @@ uart:
               }
             }
             return inside;
+          };
+
+          auto update_entry_state = [&](int i, float x, float y) {
+            const std::vector<float> *entry_polys[2] = {&id(poly_entry_1_points), &id(poly_entry_2_points)};
+            bool fresh_track = (last_seen_ms[i] == 0) || ((now_e - last_seen_ms[i]) > ENTRY_WINDOW_MS);
+            bool new_track = !prev_detected[i];
+            for (int e = 0; e < 2; e++) {
+              bool now_in = point_in_poly(x, y, *entry_polys[e]);
+              if (fresh_track) {
+                outside_entry_ms[i][e] = now_in ? 0 : now_e;
+              } else if (!now_in) {
+                outside_entry_ms[i][e] = now_e;
+              }
+              if (new_track) {
+                appeared_in_entry[i][e] = now_in;
+              } else if (appeared_in_entry[i][e] && !now_in) {
+                appeared_in_entry[i][e] = false;
+              }
+              in_entry[i][e] = now_in;
+            }
+            last_seen_ms[i] = now_e;
           };
 
           int zone1_count = 0;
@@ -1172,6 +1204,7 @@ uart:
                   zone4_count++;
                   id(last_zone_hold) = 4;
                 }
+                update_entry_state(0, p1_x, p1_y);
               }
               if (update_entities && id(extra_entities) >= 1) {
                 // icepro: kept outside the publish gate (entry/exit diagnostics, Active flag)
@@ -1309,6 +1342,7 @@ uart:
                 if (point_in_poly(p2_x, p2_y, id(poly_zone_2_points))) { zone2_count++; id(last_zone_hold) = 2; }
                 if (point_in_poly(p2_x, p2_y, id(poly_zone_3_points))) { zone3_count++; id(last_zone_hold) = 3; }
                 if (point_in_poly(p2_x, p2_y, id(poly_zone_4_points))) { zone4_count++; id(last_zone_hold) = 4; }
+                update_entry_state(1, p2_x, p2_y);
               }
               if (update_entities && id(extra_entities) >= 1) {
                 // icepro: kept outside the publish gate (entry/exit diagnostics, Active flag)
@@ -1445,6 +1479,7 @@ uart:
                 if (point_in_poly(p3_x, p3_y, id(poly_zone_2_points))) { zone2_count++; id(last_zone_hold) = 2; }
                 if (point_in_poly(p3_x, p3_y, id(poly_zone_3_points))) { zone3_count++; id(last_zone_hold) = 3; }
                 if (point_in_poly(p3_x, p3_y, id(poly_zone_4_points))) { zone4_count++; id(last_zone_hold) = 4; }
+                update_entry_state(2, p3_x, p3_y);
               }
               if (update_entities && id(extra_entities) >= 1) {
                 // icepro: kept outside the publish gate (entry/exit diagnostics, Active flag)
@@ -1567,15 +1602,7 @@ uart:
             id(last_zone_hold) = 0;
           }
 
-          static const int BUF_SZ = 600;
-          struct Sample { unsigned long t; float x; float y; };
-          static Sample hist[3][BUF_SZ];
-          static uint16_t head[3] = {0,0,0};
-
           unsigned long now_ms = millis();
-          if (p1_detected) { head[0] = (head[0] + 1) % BUF_SZ; hist[0][head[0]].t = now_ms; hist[0][head[0]].x = id(target1_x).state; hist[0][head[0]].y = id(target1_y).state; }
-          if (p2_detected) { head[1] = (head[1] + 1) % BUF_SZ; hist[1][head[1]].t = now_ms; hist[1][head[1]].x = id(target2_x).state; hist[1][head[1]].y = id(target2_y).state; }
-          if (p3_detected) { head[2] = (head[2] + 1) % BUF_SZ; hist[2][head[2]].t = now_ms; hist[2][head[2]].x = id(target3_x).state; hist[2][head[2]].y = id(target3_y).state; }
 
           bool detected_now[3] = {p1_detected, p2_detected, p3_detected};
           bool any_detected_now = p1_detected || p2_detected || p3_detected;
@@ -1596,62 +1623,13 @@ uart:
                 if (prev_detected[i] && !detected_now[i]) {
                   bool e1_valid = id(poly_entry_1_points).size() >= 6;
                   bool e2_valid = id(poly_entry_2_points).size() >= 6;
-                  bool last_in_e1 = false;
-                  bool last_in_e2 = false;
-                  bool crossed_into_e1 = false;
-                  bool crossed_into_e2 = false;
-                  bool saw_outside_e1 = false;
-                  bool saw_outside_e2 = false;
-
-                  if (hist[i][head[i]].t != 0) {
-                    if (e1_valid) last_in_e1 = point_in_poly(hist[i][head[i]].x, hist[i][head[i]].y, id(poly_entry_1_points));
-                    if (e2_valid) last_in_e2 = point_in_poly(hist[i][head[i]].x, hist[i][head[i]].y, id(poly_entry_2_points));
-                  }
-
-                  if (e1_valid) {
-                    uint16_t ii = head[i];
-                    unsigned int steps = 0;
-                    while (steps < BUF_SZ) {
-                      uint16_t jj = (ii + BUF_SZ - 1) % BUF_SZ;
-                      const Sample &a = hist[i][jj];
-                      const Sample &b = hist[i][ii];
-                      if (b.t == 0 || a.t == 0) break;
-                      if (now_ms - b.t > window_ms) break;
-                      bool a_in_e1 = point_in_poly(a.x, a.y, id(poly_entry_1_points));
-                      bool b_in_e1 = point_in_poly(b.x, b.y, id(poly_entry_1_points));
-                      if (!a_in_e1 || !b_in_e1) {
-                        saw_outside_e1 = true;
-                      }
-                      if (!a_in_e1 && b_in_e1) {
-                        crossed_into_e1 = true;
-                        break;
-                      }
-                      ii = jj; steps++;
-                    }
-                  }
-                  if (e2_valid) {
-                    uint16_t ii2 = head[i];
-                    unsigned int steps2 = 0;
-                    while (steps2 < BUF_SZ) {
-                      uint16_t jj2 = (ii2 + BUF_SZ - 1) % BUF_SZ;
-                      const Sample &a2 = hist[i][jj2];
-                      const Sample &b2 = hist[i][ii2];
-                      if (b2.t == 0 || a2.t == 0) break;
-                      if (now_ms - b2.t > window_ms) break;
-                      bool a_in_e2 = point_in_poly(a2.x, a2.y, id(poly_entry_2_points));
-                      bool b_in_e2 = point_in_poly(b2.x, b2.y, id(poly_entry_2_points));
-                      if (!a_in_e2 || !b_in_e2) {
-                        saw_outside_e2 = true;
-                      }
-                      if (!a_in_e2 && b_in_e2) {
-                        crossed_into_e2 = true;
-                        break;
-                      }
-                      ii2 = jj2; steps2++;
-                    }
-                  }
-                  bool exit_e1 = e1_valid && last_in_e1 && (crossed_into_e1 || saw_outside_e1);
-                  bool exit_e2 = e2_valid && last_in_e2 && (crossed_into_e2 || saw_outside_e2);
+                  // Valid exit: the target was last seen inside an entry zone and either came
+                  // into it from the room within the last 30 s, or appeared there and never
+                  // went further in (looked through the door and left).
+                  bool recent_out_e1 = outside_entry_ms[i][0] != 0 && (now_ms - outside_entry_ms[i][0]) <= window_ms;
+                  bool recent_out_e2 = outside_entry_ms[i][1] != 0 && (now_ms - outside_entry_ms[i][1]) <= window_ms;
+                  bool exit_e1 = e1_valid && in_entry[i][0] && (recent_out_e1 || appeared_in_entry[i][0]);
+                  bool exit_e2 = e2_valid && in_entry[i][1] && (recent_out_e2 || appeared_in_entry[i][1]);
                   bool valid_exit = exit_e1 || exit_e2;
                   const char *decision_zone = "None";
                   if (exit_e1 && exit_e2) {
@@ -1693,12 +1671,19 @@ uart:
           id(assumed_present_active) = hold_active;
           id(assumed_present_until_ms) = assumed_present_until;
           id(assumed_present).publish_state(hold_active);
-          if (hold_active) {
-            float remain = (assumed_present_until - millis()) / 1000.0f;
-            if (remain < 0) remain = 0;
-            id(assumed_present_remaining_s).publish_state(remain);
-          } else {
-            id(assumed_present_remaining_s).publish_state(0);
+          {
+            // icepro.4: whole seconds, published only on change (upstream sent a raw float
+            // on every radar frame: ~5,400 writes per 30 min of hold on Movies Bathroom).
+            static int last_remaining = -1;
+            int remaining = 0;
+            if (hold_active) {
+              long r = (long) (assumed_present_until - millis());
+              remaining = r > 0 ? (int) ((r + 999) / 1000) : 0;
+            }
+            if (remaining != last_remaining) {
+              id(assumed_present_remaining_s).publish_state(remaining);
+              last_remaining = remaining;
+            }
           }
           if (had_hold && !hold_active && !any_detected_now) {
             id(entry_exit_last_decision).publish_state("Hold Expired");

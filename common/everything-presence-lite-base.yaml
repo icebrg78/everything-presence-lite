@@ -199,7 +199,8 @@ button:
       - lambda: |-
           // set_source_url() keeps the pointer, so the string must outlive this lambda
           static std::string base_url;
-          base_url = "https://everythingsmarthome.github.io/everything-presence-lite/everything-presence-lite-ha";
+          // icepro.4: this fork's build from the Home Assistant firmware hub (upstream: STOCK firmware)
+          base_url = "https://home.icepro.co.il/local/epfw/icebrg78/everything-presence-lite/everything-presence-lite-ha";
           std::string variant = "${device_config.sensor_variant}";
           if (variant == "ld2450") {
             variant.clear();
@@ -218,7 +219,7 @@ button:
             base_url += "-co2";
           }
 
-          base_url += "-manifest.json";
+          base_url += "-icepro-manifest.json";
 
           ESP_LOGI("firmware", "Switching to manifest: %s", base_url.c_str());
           id(update_http_request).set_source_url(base_url.c_str());
