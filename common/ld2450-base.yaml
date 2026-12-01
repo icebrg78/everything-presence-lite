@@ -38,6 +38,10 @@ globals:
     type: int
     initial_value: "1"
     restore_value: False
+  - id: target1_reset_eligible
+    type: bool
+    initial_value: "false"
+    restore_value: False
   - id: entities_update_count
     type: unsigned int
     restore_value: False
@@ -113,7 +117,7 @@ interval:
           if (id(aggressive_target_clearing).state) {
             if ((now - id(target1_last_update)) > timeout_ms) {
               if (id(target1_reset) == 0) {
-                if (id(target1_active).state == true) {
+                if (id(target1_reset_eligible)) {
                   ESP_LOGW("custom", "Target 1 frozen for %lus, resetting the radar", timeout_ms / 1000);
                   id(reboot_mmwave_sensor).press();
                   id(target1_reset) = 1;
@@ -1135,22 +1139,10 @@ uart:
           bool p3_detected = *((uint16_t *)(&bytes[26])) != 0;
           bool target_masked = false;
 
-          // icepro: upstream never wrote target1_last_update / target1_reset, so
-          // "Stale Target Reset" could not fire. Track the raw target 1 position:
-          // any change (or no target at all) refreshes the timestamp and re-arms
-          // the reset; a target the radar keeps reporting at exactly the same raw
-          // position for longer than the timeout is stale.
-          {
-            static uint16_t icepro_t1_raw_x = 0, icepro_t1_raw_y = 0;
-            const uint16_t raw_x = *((uint16_t *)(&bytes[4]));
-            const uint16_t raw_y = *((uint16_t *)(&bytes[6]));
-            if (!p1_detected || raw_x != icepro_t1_raw_x || raw_y != icepro_t1_raw_y) {
-              id(target1_last_update) = millis();
-              id(target1_reset) = 0;
-            }
-            icepro_t1_raw_x = raw_x;
-            icepro_t1_raw_y = raw_y;
-          }
+          // Stale Target Reset (icepro.5, same as upstream PR #477): remember target 1's
+          // raw position; the reset decision is made after range / exclusion filtering.
+          const uint16_t t1_raw_x_now = *((uint16_t *)(&bytes[4]));
+          const uint16_t t1_raw_y_now = *((uint16_t *)(&bytes[6]));
 
           if (p1_detected) {
             int16_t p1_x = *((int16_t *)(&bytes[4]));
@@ -1256,6 +1248,23 @@ uart:
                 }
               }
             }
+          }
+
+          // Stale Target Reset eligibility (icepro.5 / upstream PR #477), independent of
+          // the optional Target 1 Active entity and updated on every accepted frame after
+          // range and exclusion filtering. Absent or filtered = not eligible; becoming
+          // eligible again starts a fresh timeout even at unchanged coordinates; the
+          // raw-coordinate comparison and the one-shot reset are kept.
+          {
+            static uint16_t t1_raw_x = 0, t1_raw_y = 0;
+            const bool eligible = p1_detected;
+            if (!eligible || !id(target1_reset_eligible) || t1_raw_x_now != t1_raw_x || t1_raw_y_now != t1_raw_y) {
+              id(target1_last_update) = millis();
+              id(target1_reset) = 0;
+            }
+            id(target1_reset_eligible) = eligible;
+            t1_raw_x = t1_raw_x_now;
+            t1_raw_y = t1_raw_y_now;
           }
 
           bool any_now = p1_detected || p2_detected || p3_detected;

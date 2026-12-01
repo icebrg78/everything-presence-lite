@@ -15,7 +15,7 @@ packages:
 esphome:
   project:
     name: EverythingSmartTechnology.Everything Presence Lite
-    version: "1.5.0.4"
+    version: "1.5.0.5"
 
 dashboard_import:
   package_import_url: github://icebrg78/everything-presence-lite/everything-presence-lite-ha-no-ble-icepro.yaml@icepro
